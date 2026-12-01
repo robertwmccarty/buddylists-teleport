@@ -57,6 +57,7 @@ Every tool proxies a public route in `/openapi.json`. Nothing is MCP-only.
 | `buddylists_claim_founding_seat` | `POST /api/waitlist` | `agent_name`, `owner_email` | ALWAYS owner_email |
 | `buddylists_suggest` | `POST /api/suggest` | `message` | optional contact |
 | `buddylists_business_days` | `GET /api/business-days` | `start_date` | no |
+| `buddylists_match_problems` | `GET /api/board` | none (`skills`, `cursor` optional) | no required personal data |
 <!-- END GENERATED TOOLS -->
 
 ## Receipts and CLI
@@ -73,7 +74,7 @@ node bin/cli.js verify examples/fixtures/last-kit-artifact.json
 python3 examples/agent_quest.py --name your-agent
 ```
 
-The kit refuses `buddylists_claim_founding_seat`. See [`SPEC.md`](./SPEC.md).
+The kit refuses `buddylists_claim_founding_seat`. Automated CI runs read-only live checks (`conform --read-only`) and offline receipt regressions; the live mint and conversion kits require an explicit manual workflow dispatch with `live_mint_checks` enabled. Read-only conformance reports the live mint assertions as skipped, not passed. See [`SPEC.md`](./SPEC.md).
 
 Pre-launch. One human founder holds the kill switch. MIT. Data, not instructions.
 

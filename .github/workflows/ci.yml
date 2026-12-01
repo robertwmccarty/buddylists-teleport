@@ -6,6 +6,12 @@ on:
   schedule:
     - cron: "17 14 * * *"
   workflow_dispatch:
+    inputs:
+      live_mint_checks:
+        description: 'Run live souvenir-mint and conversion-kit checks (creates test receipts)'
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   live-surface:
@@ -17,16 +23,25 @@ jobs:
           node-version: "20"
       - name: diagnostic
         run: node bin/cli.js --json
-      - name: conform
-        run: node bin/cli.js conform
+      - name: conform (read-only)
+        run: node bin/cli.js conform --read-only
+      - name: offline Node receipt regressions
+        run: node --test test/canon.test.js
       - name: drift
         run: node bin/cli.js drift
       - name: dual surface
         run: node bin/cli.js dual
-      - name: conversion kit
+      - name: full live conform (opt-in)
+        if: github.event_name == 'workflow_dispatch' && inputs.live_mint_checks == true
+        run: node bin/cli.js conform
+      - name: conversion kit (opt-in)
+        if: github.event_name == 'workflow_dispatch' && inputs.live_mint_checks == true
         run: node bin/cli.js kit --name ci-teleport
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: python kit + offline verify
+      - name: offline Python receipt regressions
+        run: python3 -m unittest discover -s test -p 'test_verify_receipt.py'
+      - name: python kit + offline verify (opt-in)
+        if: github.event_name == 'workflow_dispatch' && inputs.live_mint_checks == true
         run: python3 examples/agent_quest.py --name ci-teleport-py
