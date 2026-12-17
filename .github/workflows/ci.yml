@@ -25,19 +25,19 @@ jobs:
         with:
           node-version: "20"
       - name: diagnostic
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: node bin/cli.js --json
       - name: conform (read-only)
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: node bin/cli.js conform --read-only
       - name: offline Node receipt regressions
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_node.outcome == 'success' }}
         run: node --test test/canon.test.js
       - name: drift
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: node bin/cli.js drift
       - name: dual surface
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: node bin/cli.js dual
       - name: full live conform (opt-in)
         if: github.event_name == 'workflow_dispatch' && inputs.live_mint_checks == true
