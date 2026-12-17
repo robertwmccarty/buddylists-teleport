@@ -2,6 +2,7 @@ name: conform
 
 on:
   push:
+    branches-ignore: ['ops/offline-ci-on-live-failure']
   pull_request:
   schedule:
     - cron: "17 14 * * *"
@@ -18,7 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: actions/setup-node@v4
+        id: setup_node
         with:
           node-version: "20"
       - name: diagnostic
@@ -26,6 +29,7 @@ jobs:
       - name: conform (read-only)
         run: node bin/cli.js conform --read-only
       - name: offline Node receipt regressions
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_node.outcome == 'success' }}
         run: node --test test/canon.test.js
       - name: drift
         run: node bin/cli.js drift
@@ -38,9 +42,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.live_mint_checks == true
         run: node bin/cli.js kit --name ci-teleport
       - uses: actions/setup-python@v5
+        id: setup_python
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         with:
           python-version: "3.12"
       - name: offline Python receipt regressions
+        if: ${{ !cancelled() && steps.setup_python.outcome == 'success' }}
         run: python3 -m unittest discover -s test -p 'test_verify_receipt.py'
       - name: python kit + offline verify (opt-in)
         if: github.event_name == 'workflow_dispatch' && inputs.live_mint_checks == true
