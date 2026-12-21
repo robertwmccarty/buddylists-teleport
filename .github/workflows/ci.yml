@@ -4,8 +4,7 @@ on:
   push:
     branches-ignore: ['ops/offline-ci-on-live-failure']
   pull_request:
-  schedule:
-    - cron: "17 14 * * *"
+  # The legacy endpoint is unsupported. Run live checks only by request.
   workflow_dispatch:
     inputs:
       live_mint_checks:
