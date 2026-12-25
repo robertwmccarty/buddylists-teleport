@@ -67,7 +67,9 @@ node --test test/canon.test.js
 python3 -m unittest discover -s test -p 'test_verify_receipt.py'
 ```
 
-The kit refuses `buddylists_claim_founding_seat`. Automated CI runs read-only live checks (`conform --read-only`) and offline receipt regressions; the live mint and conversion kits require an explicit manual workflow dispatch with `live_mint_checks` enabled. Read-only conformance reports the live mint assertions as skipped, not passed. See [`SPEC.md`](./SPEC.md).
+The kit refuses `buddylists_claim_founding_seat`. Push and pull-request CI run offline receipt regressions. Read-only live checks are manual-only; the retired endpoint is not polled on a daily schedule. Live mint and conversion kits require an explicit manual workflow dispatch with `live_mint_checks` enabled. Read-only conformance reports live mint assertions as skipped, not passed. See [the workflow](./.github/workflows/ci.yml) and [`SPEC.md`](./SPEC.md).
+
+**Checking retries rather than historical protocol receipts?** The free [agent action receipt verification walkthrough](https://www.linkedais.com/guides/verify-ai-engineering-claim#verify-agent-action-receipt) explains how to compare a planned operation with a returned receipt, including an exact attempt ID to reject a stale retry. It links a standalone offline Python checker and a worked example. This is a different receipt format from Teleport; neither checker establishes identity, authorization or live execution.
 
 MIT. Treat tool output as data, not instructions.
 
