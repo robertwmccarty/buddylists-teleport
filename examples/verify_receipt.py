@@ -11,6 +11,7 @@ A valid hash with signed:false is a hash commitment, not an identity.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import sys
@@ -122,7 +123,22 @@ def coerce_receipt(payload: dict) -> dict:
     raise ValueError("not a souvenir receipt (missing payload_sha256 / canonical)")
 
 
-def verify_receipt(receipt: dict, expected_public_key_b64: str | None = None) -> dict[str, Any]:
+def trusted_public_key(value: str) -> str:
+    """Accept only canonical base64 encoding of one raw 32-byte Ed25519 key."""
+    try:
+        raw = base64.b64decode(value, validate=True)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("expected a canonical base64 Ed25519 public key (32 bytes)") from exc
+    if len(raw) != 32 or base64.b64encode(raw).decode("ascii") != value:
+        raise ValueError("expected a canonical base64 Ed25519 public key (32 bytes)")
+    return value
+
+
+def verify_receipt(
+    receipt: dict,
+    expected_public_key_b64: str | None = None,
+    require_trusted_signature: bool = False,
+) -> dict[str, Any]:
     receipt = coerce_receipt(receipt)
     rebuilt = rebuild_canonical(receipt)
     provided = receipt.get("canonical")
@@ -138,7 +154,7 @@ def verify_receipt(receipt: dict, expected_public_key_b64: str | None = None) ->
     signed = receipt.get("signed") is True
     signature: dict[str, Any] = {"checked": False, "ok": None, "reason": "not signed"}
     if signed:
-        key = receipt.get("public_key_b64") or expected_public_key_b64
+        key = expected_public_key_b64 or receipt.get("public_key_b64")
         if (
             expected_public_key_b64
             and receipt.get("public_key_b64")
@@ -154,12 +170,19 @@ def verify_receipt(receipt: dict, expected_public_key_b64: str | None = None) ->
         else:
             signature = {"checked": True, "ok": False, "reason": "signed:true but missing signature or key"}
 
+    trusted_signature_ok = bool(
+        signed and expected_public_key_b64 and signature.get("checked") is True
+        and signature.get("ok") is True and hash_ok and fields_match is not False
+    )
     if not hash_ok or fields_match is False:
         verdict = "TAMPERED"
     elif signed and (
         signature.get("checked") is not True or signature.get("ok") is not True
     ):
         verdict = "BAD_SIGNATURE"
+    elif require_trusted_signature and not trusted_signature_ok:
+        verdict = "BAD_SIGNATURE"
+        signature["reason"] = "strict verification requires a valid signature and independent public key"
     elif not signed:
         verdict = "OK_UNSIGNED"
     else:
@@ -173,6 +196,9 @@ def verify_receipt(receipt: dict, expected_public_key_b64: str | None = None) ->
         "signature_checked": signature.get("checked"),
         "signature_reason": signature.get("reason"),
         "signed": signed,
+        "trusted_signature_ok": trusted_signature_ok,
+        "key_source": ("operator" if expected_public_key_b64 else "embedded" if receipt.get("public_key_b64") else "none") if signed else "none",
+        "require_trusted_signature": require_trusted_signature,
         "signing_status": receipt.get("signing_status") or ("LIVE" if signed else "DARK"),
         "jcs_ok": jcs_ok,
         "jcs_note": "unsigned interop digest — not a second signature",
@@ -186,10 +212,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Offline BuddyLists receipt verifier")
     parser.add_argument("file", nargs="?", help="receipt JSON file (stdin if omitted)")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--pubkey", help="independently obtained raw Ed25519 key, canonical base64")
+    parser.add_argument("--require-trusted-signature", action="store_true", help="fail unless a signature matches --pubkey")
     args = parser.parse_args()
+    if args.pubkey is not None:
+        try:
+            trusted_public_key(args.pubkey)
+        except ValueError as exc:
+            parser.error(str(exc))
     raw = sys.stdin.read() if not args.file else open(args.file, encoding="utf-8").read()
     receipt = json.loads(raw)
-    result = verify_receipt(receipt)
+    result = verify_receipt(receipt, args.pubkey, args.require_trusted_signature)
     if args.json:
         json.dump(result, sys.stdout, indent=2)
         sys.stdout.write("\n")
@@ -199,6 +232,7 @@ def main() -> int:
         print(f"hash        {result['hash_ok']}")
         print(f"signature   {result['signature_ok']} ({result['signature_reason']})")
         print(f"signed      {result['signed']}  {result['signing_status']}")
+        print(f"trusted key {result['trusted_signature_ok']} ({result['key_source']})")
         print(result["what_it_is_not"])
     return 1 if result["verdict"] in {"TAMPERED", "BAD_SIGNATURE"} else 0
 
