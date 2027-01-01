@@ -117,3 +117,85 @@ test('a signature attached to signed:false does not upgrade the commitment', () 
   assert.equal(result.signature_checked, false);
   assert.equal(result.signature_ok, null);
 });
+
+// Exercise the real CLI entry point with a network tripwire, never an endpoint.
+const { spawnSync } = require('node:child_process');
+const path = require('node:path');
+const cli = path.resolve(__dirname, '../bin/cli.js');
+function cliVerify(receipt, ...args) {
+  const child = spawnSync(process.execPath, ['-e', `
+    global.fetch = async () => { console.error('UNEXPECTED_NETWORK'); throw new Error('offline test'); };
+    process.argv = [process.execPath, ${JSON.stringify(cli)}, 'verify', '--json', ...process.argv.slice(1)];
+    require(${JSON.stringify(cli)});
+  `, '--', ...args], { input: JSON.stringify(receipt), encoding: 'utf8', timeout: 5000 });
+  assert.ifError(child.error);
+  assert.doesNotMatch(child.stderr, /UNEXPECTED_NETWORK/);
+  return { status: child.status, result: JSON.parse(child.stdout) };
+}
+
+test('CLI verifies an embedded-key receipt entirely offline without asserting issuer trust', () => {
+  const { status, result } = cliVerify(signedReceipt());
+  assert.equal(status, 0);
+  assert.equal(result.verdict, 'OK');
+  assert.equal(result.trusted_signature_ok, false);
+});
+
+test('CLI strict operator-pinned signature succeeds entirely offline', () => {
+  const { status, result } = cliVerify(signedReceipt(), '--pubkey', publicKey, '--require-trusted-signature');
+  assert.equal(status, 0);
+  assert.equal(result.trusted_signature_ok, true);
+});
+
+test('CLI strict mode rejects an embedded key without an independent key', () => {
+  const { status, result } = cliVerify(signedReceipt(), '--require-trusted-signature');
+  assert.equal(status, 1);
+  assert.equal(result.trusted_signature_ok, false);
+});
+
+test('CLI strict mode rejects an unsigned hash commitment even with an expected key', () => {
+  const receipt = { ...signedReceipt(), signed: false };
+  delete receipt.signature;
+  const { status, result } = cliVerify(receipt, '--pubkey', publicKey, '--require-trusted-signature');
+  assert.equal(status, 1);
+  assert.equal(result.verdict, 'OK_UNSIGNED');
+  assert.equal(result.trusted_signature_ok, false);
+});
+
+test('CLI strict mode rejects signing-key mismatch', () => {
+  const { status, result } = cliVerify(signedReceipt(), '--pubkey=' + otherKey, '--require-trusted-signature');
+  assert.equal(status, 1);
+  assert.equal(result.verdict, 'BAD_SIGNATURE');
+  assert.equal(result.trusted_signature_ok, false);
+});
+
+test('CLI verifies a receipt without an embedded key using the operator-supplied key', () => {
+  const receipt = signedReceipt();
+  delete receipt.public_key_b64;
+  const { status, result } = cliVerify(receipt, '--pubkey', publicKey, '--require-trusted-signature');
+  assert.equal(status, 0);
+  assert.equal(result.trusted_signature_ok, true);
+});
+
+test('CLI retains legacy unsigned commitment verification but never marks signature trust', () => {
+  const receipt = { ...signedReceipt(), signed: false };
+  delete receipt.signature;
+  const { status, result } = cliVerify(receipt);
+  assert.equal(status, 0);
+  assert.equal(result.verdict, 'OK_UNSIGNED');
+  assert.equal(result.trusted_signature_ok, false);
+});
+
+test('CLI strict mode rejects tampered canonical fields', () => {
+  const { status, result } = cliVerify({ ...signedReceipt(), note: 'changed' },
+    '--pubkey', publicKey, '--require-trusted-signature');
+  assert.equal(status, 1);
+  assert.equal(result.verdict, 'TAMPERED');
+  assert.equal(result.trusted_signature_ok, false);
+});
+
+test('CLI rejects malformed operator keys without contacting the network', () => {
+  const { status, result } = cliVerify(signedReceipt(), '--pubkey', 'not-a-key', '--require-trusted-signature');
+  assert.equal(status, 1);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /canonical base64/);
+});
