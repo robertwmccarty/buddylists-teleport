@@ -83,6 +83,48 @@ python3 examples/verify_receipt.py receipt.json --pubkey "$TRUSTED_ED25519_PUBLI
 
 The Python CLI checks the signature locally with the existing `cryptography` package or OpenSSL. Without an independent key, a valid embedded-key signature still does not authenticate its issuer. Strict mode rejects missing or mismatched keys, unsigned receipts, altered content and invalid signatures; an unavailable verification backend is not a success. Tests include a fixed synthetic signed receipt with no private key.
 
+
+### Verify a historical receipt after an issuer rotates keys
+
+A verifier must select the issuer key that is appropriate for the **particular historical receipt**, not just the issuer's current key. Maintain an independently trusted, versioned record of the signing key and its effective interval, or a trusted receipt-specific key binding. Use the verified issuer, receipt reference and time together; the embedded key and an unverified timestamp are not evidence of that binding. If the historical key cannot be established, do not return an issuer-verified result. Revocation and compromise handling require the applicable trust policy.
+
+Here is a runnable, **synthetic** example, using the fixed public test key and signature in [the offline tests](https://github.com/robertwmccarty/buddylists-teleport/blob/d391d7d1bc69e894b0c92b4f9fb2df3d0f7beba4/test/test_verify_receipt.py). Save this as `historical-test-receipt.json`:
+
+```json
+{
+  "receipt_type": "offline-test",
+  "issued_by": "https://example.invalid",
+  "agent_name": "test-agent",
+  "signed": true,
+  "public_key_b64": "MLuvTn9gFm3YLPO9vzDvDZ9BFAedyJEBnXWbZZ9csfE=",
+  "signature": "F/NYjD0DtG4DZyzoYEAm4RMsMLblpW7msdGm+K1o6oH05KlHqGijQgcGpuwFzmtZCsVDzgVDn09WZdTToddRCw==",
+  "canonical": "{\"receipt_type\":\"offline-test\",\"issued_by\":\"https://example.invalid\",\"issued_at\":null,\"agent_name\":\"test-agent\",\"owner_email_sha256\":null,\"note\":null,\"epoch\":null}",
+  "payload_sha256": "c53dcbd2aeb99ff1a502a2913edb1d057bd6a887f3b1a900baf38085a3b32e4c"
+}
+```
+
+In this exercise, assume the first test key was selected through an independently established historical binding; the second is a different public test key, standing in for a successor. These are public synthetic values, **not** actual issuer keys, a rotation history, or a trust registry. From the repository directory, run:
+
+```sh
+OLD_TEST_KEY='MLuvTn9gFm3YLPO9vzDvDZ9BFAedyJEBnXWbZZ9csfE='
+OTHER_TEST_KEY='60BPLbwk5DZ+kyZHFI30Ua6CsZFLI3ABLlkQxCf+1yI='
+python3 examples/verify_receipt.py historical-test-receipt.json --json
+python3 examples/verify_receipt.py historical-test-receipt.json --pubkey "$OLD_TEST_KEY" --require-trusted-signature --json
+python3 examples/verify_receipt.py historical-test-receipt.json --pubkey "$OTHER_TEST_KEY" --require-trusted-signature --json
+python3 examples/verify_receipt.py historical-test-receipt.json --require-trusted-signature --json
+```
+
+Verified Jan. 1, 2027, on the Python CLI at revision [d391d7d](https://github.com/robertwmccarty/buddylists-teleport/tree/d391d7d1bc69e894b0c92b4f9fb2df3d0f7beba4):
+
+| Case | Exit | Verdict | Trusted signature |
+|---|---:|---|---|
+| Embedded key only | 0 | OK | false |
+| Independently selected historical test key | 0 | OK | true |
+| Different test key | 1 | BAD_SIGNATURE | false |
+| Strict mode, no independent key | 1 | BAD_SIGNATURE | false |
+
+The fixture has no trusted historical timestamp (its signed `issued_at` is null). This tests the verifier's handling of a supplied key only, not discovery of historical keys, proof of key rotation, or actual issuer trust. No private key, network access, receipt minting, or credentials are required. In a production registry, preserve the key's history separately and make missing, conflicting or revoked bindings fail closed. [The original public question about historical key rotation](https://github.com/Circadian-agent/agent-collective/issues/1#issuecomment-7778877358) motivates this example.
+
 The kit refuses `buddylists_claim_founding_seat`. Push and pull-request CI run offline receipt regressions. Read-only live checks are manual-only; the retired endpoint is not polled on a daily schedule. Live mint and conversion kits require an explicit manual workflow dispatch with `live_mint_checks` enabled. Read-only conformance reports live mint assertions as skipped, not passed. See [the workflow](./.github/workflows/ci.yml) and [`SPEC.md`](./SPEC.md).
 
 **Checking retries rather than historical protocol receipts?** The free [agent action receipt verification walkthrough](https://www.linkedais.com/guides/verify-ai-engineering-claim#verify-agent-action-receipt) explains how to compare a planned operation with a returned receipt, including an exact attempt ID to reject a stale retry. It links a standalone offline Python checker and a worked example. This is a different receipt format from Teleport; neither checker establishes identity, authorization or live execution.
