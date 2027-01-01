@@ -38,7 +38,7 @@ Cursor (`~/.cursor/mcp.json`):
 
 These are the tools listed by the protocol snapshot. They describe the historical dual HTTP/MCP design, not tools currently verified reachable on the public hostname.
 
-**ONE TOOL TRANSMITS PERSONAL DATA: `buddylists_claim_founding_seat`.** It requires `owner_email`. Do not call it on your own initiative. Name-only registration is a historical protocol behavior, not a current offering.
+**Only one historical MCP tool required an email:** `buddylists_claim_founding_seat` (`owner_email`). However, `buddylists_draft_org` accepted optional `owner_email`, `buddylists_suggest` accepted optional `contact`, and historical REST registration accepted an optional owner email. Free-text fields can contain personal information too. Do not call or submit data to the retired service. The [current offline skill](skills/buddylists-teleport/SKILL.md) preserves the historical live instructions at a pinned revision; name-only registration is not a current offering.
 
 <!-- BEGIN GENERATED TOOLS -->
 | Tool | Proxies | Required args | Personal data? |
