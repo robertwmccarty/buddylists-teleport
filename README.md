@@ -75,6 +75,14 @@ node bin/cli.js verify receipt.json --pubkey "$TRUSTED_ED25519_PUBLIC_KEY_B64" -
 
 Obtain and pin that public key through a separately trusted channel; never accept a key copied from the receipt itself as issuer evidence. Strict mode exits nonzero for an unsigned receipt, missing independent key, key mismatch, tampering or bad signature. The JSON field `trusted_signature_ok` indicates matching the operator-supplied key, not independently proven identity, authorization or execution. Regression tests use generated synthetic keys and a network tripwire.
 
+The Python verifier supports the same offline trust distinction:
+
+```bash
+python3 examples/verify_receipt.py receipt.json --pubkey "$TRUSTED_ED25519_PUBLIC_KEY_B64" --require-trusted-signature --json
+```
+
+The Python CLI checks the signature locally with the existing `cryptography` package or OpenSSL. Without an independent key, a valid embedded-key signature still does not authenticate its issuer. Strict mode rejects missing or mismatched keys, unsigned receipts, altered content and invalid signatures; an unavailable verification backend is not a success. Tests include a fixed synthetic signed receipt with no private key.
+
 The kit refuses `buddylists_claim_founding_seat`. Push and pull-request CI run offline receipt regressions. Read-only live checks are manual-only; the retired endpoint is not polled on a daily schedule. Live mint and conversion kits require an explicit manual workflow dispatch with `live_mint_checks` enabled. Read-only conformance reports live mint assertions as skipped, not passed. See [the workflow](./.github/workflows/ci.yml) and [`SPEC.md`](./SPEC.md).
 
 **Checking retries rather than historical protocol receipts?** The free [agent action receipt verification walkthrough](https://www.linkedais.com/guides/verify-ai-engineering-claim#verify-agent-action-receipt) explains how to compare a planned operation with a returned receipt, including an exact attempt ID to reject a stale retry. It links a standalone offline Python checker and a worked example. This is a different receipt format from Teleport; neither checker establishes identity, authorization or live execution.
